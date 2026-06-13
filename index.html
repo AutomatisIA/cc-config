@@ -197,6 +197,12 @@
 
   <script>
     const MODULES = [
+      { id: "intro", icon: "menu_book", short: "Introduction", title: "Pourquoi ce document", desc: "Le pourquoi de ce guide : les problèmes résolus, les configurations custom (mémoire 3 niveaux, workflow de dev, retro, Deep Dream), et la plateforme cible (macOS).", purpose: ["Ce document reproduit, module par module, l'environnement Claude Code de Philippe Cohen (AutomatisIA). Chaque section est un prompt prêt à copier-coller dans Claude Code, avec ses étapes, ses commandes et ses vérifications. L'objectif : passer d'un Claude Code 'CLI nu' à un environnement de travail complet, mémorisant et méthodique.", "**Important : tout est conçu pour macOS** (Homebrew, launchd, ~/Library, zsh, /Applications). Rien ne fonctionne out-of-the-box sur Windows : il faudrait adapter shell, gestionnaire de paquets et planificateur. Les prompts (logique mémoire, workflow) restent valables, l'outillage non."], steps: [
+        { title: "Les problématiques traitées", concept: ["Amnésie inter-sessions : Claude oublie tout à /exit. -> mémoire persistante multi-couches.", "Contexte qui sature : tout charger au démarrage asphyxie le contexte. -> MEMORY.md indexé, chargement à la demande.", "Coût en tokens : sorties shell verbeuses, sessions trop courtes. -> RTK (60-90% d'économie) + worktrees parallèles.", "Code jetable non testé : le piège du 'générateur de code'. -> workflow speckit + TDD + quality gates.", "Pas d'amélioration continue : les mêmes frictions reviennent. -> retro + Deep Dream qui distillent les apprentissages."] },
+        { title: "Mémoire à 3 niveaux + Deep Dream", concept: ["Niveau 1 - Fichiers .md curés (CLAUDE.md + MEMORY.md + fichiers liés) : source de vérité humaine (règles, archi, credentials, feedback), chargée à la demande.", "Niveau 2 - SQLite (memory.db) : faits atomiques requêtables (ports, prix, IDs, décisions datées).", "Niveau 3 - claude-mem : capture automatique de session + recherche sémantique cross-sessions ('a-t-on déjà vu ce bug ?', 'qu'a-t-on fait la dernière fois ?').", "Coordination : une table de routage dans CLAUDE.md dit OÙ lire/écrire selon le type d'info, sans duplication.", "Deep Dream (nocturne, Codex) : promeut automatiquement l'activité du jour vers ces couches, sous validation humaine le matin via /deep-dream-apply."] },
+        { title: "Workflow de dev custom", concept: ["superpowers : charge les skills à chaque session (TDD, debugging, verification-before-completion, finishing-branch, refactoring).", "speckit : remplace brainstorming/planning par un cycle rigoureux specify -> clarify -> plan -> tasks -> analyze -> implement.", "Quality gates proportionnels au stake : pré-commit (simplify, code-check, verification, commit) + pré-merge (codex:review, finishing-branch) + conditionnels (security-deep, code-review).", "retro : après chaque livraison (push/merge/PR), distille les apprentissages (skill gaps, frictions, knowledge gaps, automation) vers la bonne couche mémoire."] },
+        { title: "Plateforme : macOS uniquement", concept: ["Dépendances macOS dures : Homebrew (paquets), launchd (planification Deep Dream), ~/Library/LaunchAgents, zsh, /Applications, osascript.", "Sur Windows : non fonctionnel tel quel. Le plus proche = WSL2 ; sinon réécrire shell + planificateur (Task Scheduler) + chemins.", "Outillage pensé macOS : Comet + dev-browser, bot Telegram via cc, RTK, statusline. La logique (mémoire, workflow, retro) est portable, pas l'outillage."] }
+      ]},
       { id: "base", icon: "build", short: "Installation de base", title: "Installation de base", desc: "Installe les fondations macOS: Homebrew, outils CLI, Claude Code et Comet.", purpose: ["Tout ce qui suit suppose que ces outils sont installés. Sans Homebrew, jq, git, node ou Claude Code, les modules suivants échoueront en cascade - pas de hooks, pas de plugins, pas de mémoire interrogeable.", "**Le gain** : zéro friction technique pour activer toutes les optimisations qui viennent ensuite. Compte 10-15 minutes une fois pour toutes."], steps: [
         { title: "Installer Homebrew", concept: ["Homebrew est le gestionnaire de paquets macOS standard.", "Il permet d'installer git, node, jq, tmux et RTK avec des commandes reproductibles."], commandes: ["/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\""], verify: ["brew --version"] },
         { title: "Installer les outils de base", concept: ["git gere le versioning, node fournit npm et l'ecosysteme JavaScript, jq parse le JSON des hooks, tmux organise les sessions multi-agents."], commandes: ["brew install git node jq tmux"], verify: ["git --version && node --version && jq --version && tmux -V"] },
@@ -300,7 +306,7 @@
     const MEMORY_IDS = MODULES.filter(function (m) { return m.group === "memory"; }).map(function (m) { return m.id; });
     let progress = {};
     let openTabs = {};
-    let currentModule = "base";
+    let currentModule = "intro";
 
     function loadJson(key, fallback) {
       try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
@@ -611,7 +617,7 @@
       renderModules();
       document.querySelectorAll(".theme-btn").forEach(function (btn) { btn.addEventListener("click", function () { setTheme(btn.getAttribute("data-theme-choice")); }); });
       setTheme(localStorage.getItem("ccsg_theme") || "system");
-      currentModule = localStorage.getItem("ccsg_open_module") || "base";
+      currentModule = localStorage.getItem("ccsg_open_module") || "intro";
       applyState();
       openModule(currentModule);
     });
