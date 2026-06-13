@@ -227,8 +227,8 @@
         { title: "Documenter l'usage pour Claude", concept: ["SQLite excelle pour les données atomiques : une préférence = une ligne, une décision = une ligne, un snippet = une ligne. Pas de paragraphes - des faits.", "Quand utiliser SQLite vs Markdown : SQLite pour les données interrogeables (recherche par mot-clé, filtrage par type, tri par date). Markdown pour la narration, les décisions argumentées, les guides.", "Claude doit consulter SQLite quand il cherche une préférence de style, une décision passée, un snippet réutilisable - AVANT de faire des hypothèses.", "Types utiles en pratique : 'pref' (préférences de style/comportement), 'decision' (choix architecturaux datés), 'snippet' (commandes fréquentes), 'credential' (références - jamais les valeurs), 'note' (observations de session)."], commandes: ["cat >> ~/.claude/CLAUDE.md <<'EOF'\n\n## Mémoire SQLite (~/.claude/cc-mem)\nSQLite stocke des données atomiques interrogeables - une ligne = un fait précis.\n\nQuand consulter :\n- Avant toute décision de style ou d'architecture : ~/.claude/cc-mem get <mot-clé>\n- Pour lister les décisions récentes : ~/.claude/cc-mem list\n- En début de session sur un projet connu : ~/.claude/cc-mem get <nom-projet>\n\nTypes de données stockées :\n- pref : préférences (ex: type=pref key=lang value=français)\n- decision : choix datés (ex: type=decision key=orm value='Prisma - 2026-04')\n- snippet : commandes réutilisables\n- note : observations de session\n\nNe jamais stocker : mots de passe, tokens, clés API (utiliser les fichiers curated).\nEOF"], verify: ["grep -n \"Mémoire SQLite\" ~/.claude/CLAUDE.md"] }
       ]},
       { id: "memory-claudemem", group: "memory", icon: "neurology", short: "claude-mem", title: "Mémoire - claude-mem", desc: "Installe un workflow de memoire plus automatique pour capturer et retrouver les informations utiles.", purpose: ["Toutes les découvertes de session (bugs résolus, patterns trouvés, décisions techniques implicites) disparaissent à `/exit`. Sans capture automatique, tu retombes dans le même piège la session suivante et tu re-débogues le même bug.", "**Le gain** : capture automatique via hooks (tu ne touches jamais à l'outil), recherche sémantique cross-sessions ('avons-nous déjà vu ce bug ?', 'qu'a-t-on fait la dernière fois sur X ?'), timeline chronologique. Compense l'amnésie inter-sessions de Claude."], steps: [
-        { title: "Installer claude-mem", concept: ["claude-mem automatise la capture de souvenirs developpeur et leur recherche.", "Il est utile pour les preferences frequentes, les decisions projet et les raccourcis."], commandes: ["npm install -g claude-mem"], verify: ["claude-mem --version || npx claude-mem --version"] },
-        { title: "Initialiser le stockage", concept: ["L'initialisation cree le dossier de donnees et la configuration locale.", "Garde ce stockage dans le home pour le partager entre projets."], commandes: ["claude-mem init --dir ~/.claude/claude-mem"], verify: ["test -d ~/.claude/claude-mem && find ~/.claude/claude-mem -maxdepth 2 -type f | head"] },
+        { title: "Installer claude-mem (en tant que PLUGIN)", concept: ["IMPORTANT : `npm install -g claude-mem` installe UNIQUEMENT la lib SDK - pas les hooks de capture, pas le worker. La capture ne fonctionnera pas (DB vide silencieusement).", "Toujours utiliser `npx claude-mem install` : enregistre claude-mem comme plugin Claude Code (hooks SessionStart/UserPromptSubmit/PostToolUse/Stop + worker + MCP search), avec un backup auto de la DB.", "13.x coexiste avec l'auto-memory natif de Claude Code (laisse-le activé)."], commandes: ["npx claude-mem install"], verify: ["claude-mem --version", "claude-mem doctor"] },
+        { title: "Vérifier le worker (port = 37700 + uid%100)", concept: ["Le worker auto-démarre à chaque vraie session CC. Son port canonique 13.x = 37700 + (uid % 100). Une vieille clé `CLAUDE_MEM_WORKER_PORT` héritée d'une install <=10.x peut le forcer sur un mauvais port → search/MCP KO alors que la capture écrit. Si `doctor` signale 'no response', aligner le port dans ~/.claude-mem/settings.json sur celui qu'attend doctor.", "Preuve réelle de capture (pas un flag) : lancer une session puis requêter."], commandes: ["claude-mem doctor", "claude-mem start", "claude -p 'dis: ok' >/dev/null 2>&1 && claude-mem search 'ok'"], verify: ["claude-mem status", "claude-mem doctor"] },
         { title: "Ajouter des alias pratiques", concept: ["Des alias courts encouragent l'usage reel: memoriser, chercher, lister.", "Le but est de rendre la memoire plus rapide qu'une note manuelle."], commandes: ["cat >> ~/.zshrc <<'EOF'\nalias cm-add='claude-mem add'\nalias cm-find='claude-mem search'\nalias cm-list='claude-mem list'\nEOF"], verify: ["tail -n 5 ~/.zshrc"] },
         { title: "Relier claude-mem a CLAUDE.md", concept: ["Claude doit utiliser claude-mem quand une information semble deja avoir ete decidee.", "La recherche memoire doit preceder les hypotheses sur les preferences personnelles."], commandes: ["cat >> ~/.claude/CLAUDE.md <<'EOF'\n\n## claude-mem\n- Avant une decision de style ou d'architecture personnelle, chercher avec claude-mem search.\n- Ajouter les preferences stables avec claude-mem add.\nEOF"], verify: ["grep -n \"claude-mem\" ~/.claude/CLAUDE.md"] }
       ]},
@@ -237,6 +237,13 @@
         { title: "Table de routage : quoi va où", concept: ["→ Stack, ports, URLs, credentials du projet → fichiers curatés (MEMORY.md → stack.md, credentials.md)", "→ Règles comportementales actives → CLAUDE.md (court, < 200 lignes)", "→ Préférence de style atomique → SQLite (cc-mem add pref <key> <valeur>)", "→ Décision architecturale avec date → SQLite (cc-mem add decision <key> <valeur>)", "→ 'Qu'avons-nous fait la dernière fois sur X ?' → claude-mem timeline", "→ 'Avons-nous déjà vu ce bug ?' → claude-mem search <symptôme>", "→ Historique de session, découvertes → automatique (claude-mem via hooks - ne rien faire)", "→ Credentials et tokens → fichiers curatés UNIQUEMENT (jamais dans claude-mem ni SQLite)"], commandes: ["# Tableau de routage à ajouter dans CLAUDE.md :\ncat >> ~/.claude/CLAUDE.md <<'EOF'\n\n## Coordination mémoire - Table de routage\n| Besoin | Brique | Action |\n|---|---|---|\n| Stack, ports, URLs projet | Fichiers curatés | Lire MEMORY.md → fichier lié |\n| Règle comportementale | CLAUDE.md | Courte, concrète |\n| Préférence de style | SQLite | cc-mem get <mot> |\n| Décision datée | SQLite | cc-mem get <projet> |\n| 'Que s'est-il passé la dernière fois ?' | claude-mem | claude-mem timeline |\n| Bug déjà rencontré | claude-mem | claude-mem search <symptôme> |\n| Credentials/tokens | Fichiers curatés | Jamais ailleurs |\nEOF"], verify: ["grep -A8 'Table de routage' ~/.claude/CLAUDE.md"] },
         { title: "Directives Claude : quand lire la mémoire", concept: ["Claude doit vérifier la mémoire AVANT de faire des hypothèses sur les préférences ou décisions passées.", "Ordre de lecture : (1) CLAUDE.md chargé au démarrage. (2) @MEMORY.md si référencé. (3) cc-mem get <mot> si une préférence semble manquer. (4) claude-mem search pour l'historique.", "Ne jamais consulter toutes les briques à chaque réponse - seulement quand une information semble pertinente et absente du contexte actuel.", "Signal pour consulter : phrase comme 'habituellement', 'comme avant', 'quelle est ta préférence', 'avons-nous déjà fait ça'."], commandes: ["cat >> ~/.claude/CLAUDE.md <<'EOF'\n\n## Directives lecture mémoire\nAvant de formuler une hypothèse sur une préférence ou décision passée :\n1. Vérifier le contexte chargé (CLAUDE.md + @MEMORY.md)\n2. Si absent : cc-mem get <mot-clé>\n3. Si historique demandé : claude-mem search <terme> ou claude-mem timeline\nNe pas interroger toutes les briques systématiquement - seulement si manque détecté.\nEOF"], verify: ["grep -n 'Directives lecture' ~/.claude/CLAUDE.md"] },
         { title: "Directives Claude : quand écrire en mémoire", concept: ["Claude écrit en mémoire sur demande explicite ('retiens que', 'note ça', 'remember') ou quand il détecte une correction de comportement (feedback).", "Mémoire curatée (fichiers) : user preferences, feedback corrections, architecture projet. Écrite avec Write/Edit - visible et auditable.", "SQLite : faits atomiques stables. Écrit avec cc-mem add - rapide, interrogeable.", "claude-mem : capturé automatiquement via hooks. Claude ne l'écrit jamais manuellement.", "Ne jamais dupliquer : si une info est déjà dans MEMORY.md, ne pas la réécrire dans SQLite."], commandes: ["# La capture claude-mem est automatique (hooks).\n# Pour écrire en SQLite manuellement :\n~/.claude/cc-mem add pref ui-style 'dark-first, glassmorphism'\n~/.claude/cc-mem add decision auth 'Supabase Auth - 2026-04'\n\n# Pour vérifier ce qui a été capturé :\n~/.claude/cc-mem list"], verify: ["~/.claude/cc-mem list | head -10"] }
+      ]},
+      { id: "deep-dream", group: "memory", icon: "bedtime", short: "Deep Dream", title: "Mémoire - Deep Dream (distillation nocturne)", desc: "Job launchd nocturne : Codex distille l'activité du jour en propositions de mémoire (staging), revues le matin via /deep-dream-apply.", purpose: ["claude-mem capture le brut et le natif consolide les .md, mais rien ne PROMEUT automatiquement l'activité du jour en mémoire long-terme curée (faits, décisions, frictions skills). C'est manuel (retro) ou jamais.", "**Le gain** : chaque nuit, Codex (hors quota Claude) lit les transcripts, propose des faits memory.db, des promotions .md et des diffs skills dans un staging confiné, et envoie un digest Telegram. Le matin, /deep-dream-apply applique ce que tu valides. Auto-amélioration continue, sous contrôle humain."], steps: [
+        { title: "Pré-requis : Codex headless + claude-mem", concept: ["Deep Dream délègue la distillation à Codex CLI (OAuth ChatGPT) pour ne PAS consommer le quota Claude.", "Vérifier que codex exec tourne en headless et que claude-mem est installé (module précédent)."], commandes: ["codex --version", "codex exec --sandbox workspace-write --skip-git-repo-check -c approval_policy=never 'ecris ok dans /tmp/dd.txt' < /dev/null; cat /tmp/dd.txt"], verify: ["cat /tmp/dd.txt"] },
+        { title: "Scaffold ~/.claude/deep-dream/", concept: ["Un playbook (instructions Codex), un orchestrateur shell, proposals/ (staging write-only), journal/, logs/, telegram.env (600)."], commandes: ["mkdir -p ~/.claude/deep-dream/{proposals,journal,logs}", "chmod 600 ~/.claude/deep-dream/telegram.env  # contient TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID"], verify: ["ls -la ~/.claude/deep-dream/"] },
+        { title: "Playbook + orchestrateur + skill apply", concept: ["Playbook : Codex lit les transcripts d'hier (tous projets) + la mémoire + les skills retro/skill-evolution comme logique ; écrit UNIQUEMENT dans proposals/ (sandbox workspace-write cwd=deep-dream = confinement) ; journal auto, reste staged ; secrets jamais recopiés ; idempotent.", "deep-dream.sh : PATH explicite, date-guard 1x/jour, codex exec < playbook, digest Telegram, stamp.", "/deep-dream-apply : applique les findings validés vers .md/memory.db/skills, append evolution_log."], commandes: ["# Demander a Claude de generer deep-dream-playbook.md, deep-dream.sh (chmod +x) et ~/.claude/skills/deep-dream-apply/SKILL.md selon ce concept."], verify: ["test -x ~/.claude/deep-dream/deep-dream.sh && test -f ~/.claude/deep-dream/deep-dream-playbook.md"] },
+        { title: "launchd : 03:00 + run-au-réveil (laptop)", concept: ["Sur laptop souvent en veille la nuit : un job StartCalendarInterval manqué pendant la veille s'exécute AU RÉVEIL → couvre 'au plus vite après réveil' + 1x/jour, sans sleepwatcher. La date-guard évite les doublons."], commandes: ["# ~/Library/LaunchAgents/com.automatisia.deepdream.plist : ProgramArguments=[/bin/zsh, ~/.claude/deep-dream/deep-dream.sh], StartCalendarInterval Hour=3 Minute=0, RunAtLoad=false", "launchctl load -w ~/Library/LaunchAgents/com.automatisia.deepdream.plist"], verify: ["launchctl list | grep deepdream"] },
+        { title: "Vérifier le VRAI chemin (kickstart)", concept: ["'loaded' + exit 0 d'un run manuel ne prouvent PAS l'exécution sous launchd (OAuth/sandbox/env y diffèrent). Tester le déclencheur réel.", "Confirmer : codex exit 0 sous launchd, écritures confinées au staging, secrets non recopiés, digest reçu."], commandes: ["rm -f ~/.claude/deep-dream/.last-run", "launchctl kickstart -k gui/$(id -u)/com.automatisia.deepdream", "# attendre ~3 min puis :", "tail ~/.claude/deep-dream/logs/deep-dream-$(date +%F).log"], verify: ["ls ~/.claude/deep-dream/proposals/$(date +%F)/DIGEST.md"] }
       ]},
       { id: "plugins", icon: "extension", short: "Plugins & Skills", title: "Plugins & Skills", desc: "Active les 7 plugins Claude Code via settings.json : superpowers, codex (marketplace GitHub custom), code-review, security-guidance, skill-creator, frontend-design, telegram.", purpose: ["Les plugins activent l'écosystème Claude Code : superpowers (skills, advisor, speckit), Codex stop-gate (review automatique avant fin de session), security-guidance (alerte avant Edit/Write risqué sur du code sensible), telegram (accès distant), code-review, frontend-design, skill-creator. Sans eux, Claude Code reste un CLI basique.", "**Le gain** : un Claude Code augmenté - review automatique en fin de session, alertes sécurité sur du code dangereux, skills réutilisables (TDD, debugging, finishing-branch), accès mobile via Telegram, marketplace de skills. C'est la différence entre 'CLI nu' et 'environnement de travail complet'."], steps: [
         { title: "Activer les plugins dans settings.json", concept: ["Les plugins Claude Code s'activent via enabledPlugins dans ~/.claude/settings.json.", "Au premier lancement suivant, Claude Code les télécharge et installe automatiquement.", "Les 7 plugins : superpowers (skills, advisor, speckit), codex, code-review, security-guidance, skill-creator, frontend-design, telegram.", "⚠️ Les commandes ci-dessous fusionnent les clés dans settings.json existant - elles ne l'écrasent pas."], commandes: ["# Créer settings.json s'il n'existe pas encore\nmkdir -p ~/.claude\n[ ! -f ~/.claude/settings.json ] && echo '{}' > ~/.claude/settings.json\n\n# Fusionner les paramètres de base (préserve permissions, hooks, etc.)\nS=~/.claude/settings.json\njq '. * {\"model\":\"sonnet\",\"language\":\"français\",\"effortLevel\":\"high\",\"advisorModel\":\"opus\",\"autoDreamEnabled\":true,\"skipDangerousModePermissionPrompt\":true,\"voiceEnabled\":true}' \"$S\" > /tmp/cc.json && mv /tmp/cc.json \"$S\"\n\n# Fusionner les plugins (préserve les plugins existants)\njq '.enabledPlugins = ((.enabledPlugins // {}) * {\"superpowers@claude-plugins-official\":true,\"codex@openai-codex\":true,\"code-review@claude-plugins-official\":true,\"security-guidance@claude-plugins-official\":true,\"skill-creator@claude-plugins-official\":true,\"frontend-design@claude-plugins-official\":true,\"telegram@claude-plugins-official\":true})' \"$S\" > /tmp/cc.json && mv /tmp/cc.json \"$S\""], verify: ["jq '.enabledPlugins | keys' ~/.claude/settings.json"] },
@@ -717,67 +724,41 @@ Contraintes :
   </script>
 
   <script type="text/x-code" id="prompt-memory-claudemem-content">
-Configure claude-mem (capture automatique de mémoire de session) pour Claude Code.
+Configure claude-mem (capture automatique + recherche sémantique) pour Claude Code — version 13.x, modèle PLUGIN.
 
-PRÉREQUIS : node + npm (module Installation de base) et jq.
+PIÈGE MAJEUR : `npm install -g claude-mem` n'installe QUE la lib SDK (ni hooks, ni worker). La capture reste vide silencieusement — on peut croire pendant des mois que "claude-mem capture" alors que la DB est à 0. Toujours passer par l'installateur plugin.
 
 Effectue les actions suivantes :
 
-1. Installer claude-mem globalement :
-   npm install -g claude-mem
-   Vérifier : claude-mem --version
+1. Installer comme plugin Claude Code :
+   npx claude-mem install
+   → enregistre le plugin (marketplace thedotmack), installe Bun + uv, câble les hooks (SessionStart, UserPromptSubmit, PostToolUse, Stop), enregistre le serveur MCP de recherche, backup auto de la DB existante. Laisse l'auto-memory natif de Claude Code activé (coexistence).
+   Vérifier : claude-mem --version && claude-mem doctor
 
-2. Initialiser le stockage :
-   mkdir -p ~/.claude/claude-mem
-   claude-mem init --dir ~/.claude/claude-mem
-   → crée la base SQLite + l'index ChromaDB (recherche sémantique).
+2. Worker et port :
+   - Le worker auto-démarre à chaque vraie session. Port canonique 13.x = 37700 + (uid % 100).
+   - Une vieille clé `CLAUDE_MEM_WORKER_PORT` héritée d'une install <=10.x dans ~/.claude-mem/settings.json peut forcer un autre port : le worker bind ce port, mais doctor/search/MCP cherchent le port canonique → search KO alors que la capture écrit. Aligner le port sur celui attendu par doctor, puis : claude-mem restart
+   Vérifier : claude-mem doctor   (attendu : "Worker daemon healthy")
 
-3. Ajouter les alias shell dans ~/.zshrc (idempotent - vérifier absence avant append) :
-   ZRC=~/.zshrc
-   [ ! -f "$ZRC" ] && touch "$ZRC"
-   grep -q 'alias cm-add=' "$ZRC" || cat >> "$ZRC" <<'EOF'
+3. Prouver la capture par l'EFFET (pas par un flag/“connected”) :
+   claude -p "réponds: ok"
+   claude-mem search "ok"        # doit retrouver la session/le prompt
+   → si la recherche renvoie la ligne, la chaîne capture + retrieval fonctionne.
 
-# claude-mem aliases
-alias cm-add='claude-mem add'
-alias cm-find='claude-mem search'
-alias cm-list='claude-mem list'
-alias cm-time='claude-mem timeline'
-EOF
+4. Commandes CLI 13.x :
+   claude-mem doctor | status | start | stop | restart
+   claude-mem search "&lt;requête&gt;"     # PAS de `timeline` en CLI 13.x (timeline = outil MCP en session uniquement)
 
-4. Activer la capture automatique via les hooks Claude Code (SessionStart + Stop + UserPromptSubmit). Deux scénarios :
-
-   SCÉNARIO A - claude-mem fournit son propre installateur :
-     claude-mem hooks install     # si la commande existe (claude-mem >= 2.x)
-     → installe automatiquement les hooks dans ~/.claude/settings.json.
-
-   SCÉNARIO B - installation manuelle des hooks (si l'installateur n'existe pas) :
-     S=~/.claude/settings.json
-     [ ! -f "$S" ] && echo '{}' > "$S"
-     for EVT in SessionStart Stop UserPromptSubmit; do
-       CMD="claude-mem hook $EVT"
-       jq --arg evt "$EVT" --arg cmd "$CMD" '
-         .hooks[$evt] = (((.hooks[$evt] // []) | map(select((.hooks // [{}])[0].command != $cmd))) + [{"hooks":[{"type":"command","command":$cmd,"timeout":5000,"async":true}]}])
-       ' "$S" > /tmp/cc.json && mv /tmp/cc.json "$S"
-     done
-   → Vérifier ensuite avec : jq '.hooks | keys' ~/.claude/settings.json
-
-5. Ajouter dans ~/.claude/CLAUDE.md les directives pour Claude (idempotent - grep avant append) :
-   - Utiliser claude-mem search AVANT toute hypothèse sur une décision passée
-   - Utiliser claude-mem timeline pour retrouver l'historique d'une session
-   - Ne jamais écrire manuellement dans claude-mem (capture automatique via les hooks SessionStart/Stop)
-   - Utiliser claude-mem add uniquement pour des préférences stables explicites
-   - Ne JAMAIS stocker de credentials ou tokens dans claude-mem (ils vont dans les fichiers curatés uniquement)
-
-6. Vérification finale :
-   claude-mem --version
-   ls ~/.claude/claude-mem/
-   jq '.hooks | to_entries | map(select(.value | tostring | contains("claude-mem"))) | .[].key' ~/.claude/settings.json
+5. Directives recall actif dans ~/.claude/CLAUDE.md :
+   - User référence le passé ("comme la dernière fois", "notre setup X") → claude-mem search AVANT de répondre.
+   - Sur le point de dire "je ne sais pas" / "on n'a jamais fait X" → chercher d'abord ; la longue traîne des sessions est là, pas dans les .md.
+   - Ne jamais écrire manuellement dans claude-mem (capture auto via hooks).
+   - Jamais de credentials/tokens dans claude-mem (fichiers curatés uniquement).
 
 Contraintes :
-- Ne pas dupliquer les alias dans ~/.zshrc (grep avant append).
-- Préserver ~/.claude/claude-mem/ s'il existe (init est idempotent mais sauvegarder par précaution).
-- Le merge jq sur settings.json filtre les commandes existantes pour éviter les doublons.
-- Si claude-mem est installé via le plugin superpowers (cf. module Plugins), les hooks peuvent déjà être actifs - vérifier d'abord avec jq sur settings.json avant de les ajouter.
+- NE PAS utiliser `npm install -g claude-mem` (SDK seul). Toujours `npx claude-mem install`.
+- Préserver ~/.claude-mem/ (l'installateur backup la DB avant migration).
+- Vérifier via `claude-mem doctor` (vrai état runtime), pas via un flag de settings.
   </script>
 
   <script type="text/x-code" id="prompt-memory-coord-content">
@@ -803,6 +784,33 @@ Effectue les actions suivantes :
 Contraintes :
 - Append uniquement dans CLAUDE.md, ne pas écraser.
 - Garder chaque directive courte et actionnable.
+  </script>
+
+  <script type="text/x-code" id="prompt-deep-dream-content">
+Configure Deep Dream : distillation mémoire nocturne pilotée par Codex, avec revue humaine le matin.
+
+Idée : claude-mem capture le brut, l'auto-memory natif consolide les .md — mais rien ne PROMEUT automatiquement l'activité du jour en mémoire long-terme curée (faits, décisions, frictions skills). Deep Dream comble ce trou, la nuit, sous contrôle. Codex (OAuth ChatGPT, hors quota Claude) fait le travail.
+
+Effectue les actions suivantes :
+
+1. Pré-requis : claude-mem installé (plugin) + Codex CLI en OAuth (vérifier que `codex exec` headless fonctionne).
+
+2. Scaffold ~/.claude/deep-dream/ : proposals/ (staging), journal/, logs/, deep-dream-playbook.md, deep-dream.sh, telegram.env (chmod 600 : TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID).
+
+3. Playbook (instructions Codex) : lire les transcripts d'hier de TOUS les projets (~/.claude/projects/*/*.jsonl, mtime -1) + la mémoire actuelle (.md, MEMORY.md, memory.db) + les skills retro/skill-evolution comme logique de distillation. Écrire UNIQUEMENT dans proposals/ (sandbox workspace-write, cwd = deep-dream → confinement vérifiable). Journal narratif en AUTO ; faits memory.db / promotions .md / diffs skills / hygiène en STAGED. Jamais recopier un secret. Idempotent (si DIGEST.md du jour existe → stop).
+
+4. Orchestrateur deep-dream.sh : PATH explicite (launchd = env minimal), date-guard (~/.claude/deep-dream/.last-run = 1x/jour), `codex exec --sandbox workspace-write --skip-git-repo-check -c approval_policy=never -c model_reasoning_effort=medium < playbook`, digest fichier + Telegram si telegram.env rempli, stamp en fin.
+
+5. launchd ~/Library/LaunchAgents/com.automatisia.deepdream.plist : StartCalendarInterval 03:00. Sur un laptop, un job manqué pendant la veille s'exécute AU RÉVEIL (comportement launchd natif) → 1x/jour + au plus vite après réveil, sans sleepwatcher. launchctl load -w.
+
+6. Skill /deep-dream-apply (revue matin) : lit le dernier proposals/, présente chaque finding (accepter/rejeter/modifier/différer), applique les acceptés vers .md / memory.db / skills, append evolution_log.jsonl, écrit REJECTED.md (non-répétition).
+
+7. VÉRIFIER LE VRAI CHEMIN (pas juste "loaded") : `launchctl kickstart -k gui/$(id -u)/com.automatisia.deepdream`, puis confirmer : codex exit 0 SOUS launchd, proposals générées, écritures confinées au staging, secrets clean, digest Telegram reçu.
+
+Contraintes :
+- Coût : ~70-100k tokens Codex/nuit (quota ChatGPT, partagé avec codex:rescue). Knobs : scope, model_reasoning_effort, lookback.
+- Sécurité : la nuit Codex LIT tout mais n'écrit QUE dans proposals/ ; toute mutation de la vraie config passe par /deep-dream-apply (validation humaine).
+- Désactiver : launchctl unload ~/Library/LaunchAgents/com.automatisia.deepdream.plist
   </script>
 
   <script type="text/x-code" id="prompt-plugins-content">
